@@ -1,5 +1,5 @@
 import { useState, lazy, Suspense } from 'react'
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import io from 'socket.io-client'
 import Login from './components/Login';
@@ -56,6 +56,22 @@ const socket = io(socketUrl, {
   randomizationFactor: 0.5
 });
 
+// Someone opening an invite link signed out has to sign in first, and should land
+// at that table afterwards. The link travels to the login screen as router state
+// and both halves of the round trip live here and in Login.
+//
+// Only for arrivals: a player who signs *out* from a table is leaving it, and
+// must not be put back in it by their next sign-in.
+function SignInToJoin({ signedOut }) {
+  const location = useLocation();
+  return <Navigate to="/" replace state={signedOut ? null : { from: location.pathname }} />;
+}
+
+function SignedInHome() {
+  const location = useLocation();
+  return <Navigate to={location.state?.from || '/lobby'} replace />;
+}
+
 function App() {
   const [user, setUser] = useState(() => {
     // Check for regular user first, then guest user
@@ -66,6 +82,9 @@ function App() {
     const savedGuest = localStorage.getItem('guestUser');
     return savedGuest ? JSON.parse(savedGuest) : null;
   });
+
+  // Whether the current signed-out state is the player's own doing.
+  const [signedOut, setSignedOut] = useState(false);
 
   // Pull this account's saved avatar down (or push up one picked before the
   // account existed) so it follows the player between devices.
@@ -87,6 +106,7 @@ function App() {
       localStorage.removeItem('user');
       localStorage.removeItem('guestUser');
     }
+    setSignedOut(!userData);
     setUser(userData);
   };
 
@@ -98,7 +118,7 @@ function App() {
           <Router>
             <Suspense fallback={<RouteFallback />}>
               <Routes>
-                  <Route path="/" element={!user ? <Login setUser={handleSetUser} /> : <Navigate to="/lobby" />} />
+                  <Route path="/" element={!user ? <Login setUser={handleSetUser} /> : <SignedInHome />} />
                   {/* Everything outside a game shares AppShell: the persistent
                       tab bar (phone) / header links (desktop) wrap the screen
                       rendered in its Outlet. The game route stays outside — a
@@ -116,7 +136,7 @@ function App() {
                       <Route path="/review/:gameId" element={user ? <GameReview user={user} /> : <Navigate to="/" />} />
                       <Route path="/training" element={user ? <Training user={user} /> : <Navigate to="/" />} />
                   </Route>
-                  <Route path="/game/:roomId" element={user?.username ? <GameRoom user={user} socket={socket} setUser={handleSetUser} /> : <Navigate to="/" />} />
+                  <Route path="/game/:roomId" element={user?.username ? <GameRoom user={user} socket={socket} setUser={handleSetUser} /> : <SignInToJoin signedOut={signedOut} />} />
                   <Route path="/practice" element={user?.username ? <PracticeRoom user={user} setUser={handleSetUser} /> : <Navigate to="/" />} />
               </Routes>
             </Suspense>

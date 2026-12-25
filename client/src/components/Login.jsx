@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
 import { AuthShell, Field, AuthButton, Divider } from './tableV2/LoginV2';
 import { useIsDesktop } from '../hooks/useMediaQuery';
@@ -19,6 +19,9 @@ const Login = ({ setUser }) => {
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const navigate = useNavigate();
+    // An invite link opened while signed out lands here first (see App.jsx).
+    const location = useLocation();
+    const destination = location.state?.from || '/lobby';
     // Autofocus the login field on desktop only. On the installed iOS PWA an
     // autofocused input pops the software keyboard the instant the app cold-
     // launches, covering the logo and "Play as guest" — so mobile opens with the
@@ -41,7 +44,7 @@ const Login = ({ setUser }) => {
             const res = await axios.post(endpoint, { username, password });
             if (res.data.success) {
                 setUser(res.data.user);
-                navigate('/lobby');
+                navigate(destination);
             }
         } catch (err) {
             console.error('Login/Register error:', err);
@@ -70,7 +73,7 @@ const Login = ({ setUser }) => {
         }
 
         setUser(guestUser);
-        navigate('/lobby');
+        navigate(destination);
     };
 
     // Handle Google Sign-In success
@@ -86,7 +89,7 @@ const Login = ({ setUser }) => {
             if (res.data.success) {
                 // Existing Google user - log them in
                 setUser(res.data.user);
-                navigate('/lobby');
+                navigate(destination);
             } else if (res.data.needsAction) {
                 // New Google user - show choice dialog
                 setGoogleIdToken(credentialResponse.credential);
@@ -134,7 +137,7 @@ const Login = ({ setUser }) => {
 
             if (res.data.success) {
                 setUser(res.data.user);
-                navigate('/lobby');
+                navigate(destination);
             }
         } catch (err) {
             console.error('Google registration error:', err);
@@ -159,7 +162,7 @@ const Login = ({ setUser }) => {
 
             if (res.data.success) {
                 setUser(res.data.user);
-                navigate('/lobby');
+                navigate(destination);
             }
         } catch (err) {
             console.error('Google link error:', err);
@@ -259,7 +262,11 @@ const Login = ({ setUser }) => {
             error={error}
             footer={
                 <button
-                    onClick={() => setIsRegistering(!isRegistering)}
+                    onClick={() => {
+                        // The error belongs to the form being left behind.
+                        setError('');
+                        setIsRegistering(!isRegistering);
+                    }}
                     style={{ background: 'none', border: 'none', color: 'rgba(244,245,247,.55)', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: "'Outfit',sans-serif" }}
                 >
                     {isRegistering ? 'Already have an account? Log in' : 'Need an account? Register'}

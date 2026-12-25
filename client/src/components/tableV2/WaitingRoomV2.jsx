@@ -234,9 +234,19 @@ function WaitingRoomV2({
                             <div className="flex items-center justify-between gap-3">
                                 <div style={{ minWidth: 0 }}>
                                     <div style={{ color: '#f4f5f7', fontWeight: 700, fontSize: 13 }}>Voice chat</div>
-                                    <div style={{ color: voice.enabled && voice.connected ? acc : 'rgba(244,245,247,.45)', fontSize: 11, fontWeight: 600 }}>
+                                    <div
+                                        role={voice.permissionError && !voice.enabled ? 'alert' : undefined}
+                                        style={{
+                                            color: voice.permissionError && !voice.enabled
+                                                ? '#ff8f70'
+                                                : voice.enabled && voice.connected ? acc : 'rgba(244,245,247,.45)',
+                                            fontSize: 11, fontWeight: 600,
+                                        }}
+                                    >
                                         {voice.enabled
                                             ? (voice.connected ? 'Connected' : 'Connecting…')
+                                            : voice.permissionError
+                                                ? "Couldn't use your microphone. Allow it in your browser settings."
                                             : voice.userCount > 0
                                                 ? `${voice.userCount} already talking`
                                                 : 'Talk to the table while you play'}

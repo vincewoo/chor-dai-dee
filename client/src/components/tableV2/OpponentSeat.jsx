@@ -155,6 +155,14 @@ function OpponentSeat({
         <div style={{ position: 'absolute', zIndex: 10, display: 'flex', flexDirection: 'column', gap: 5, ...wrapperStyle }}>
             <div
                 onClick={isClickable ? () => onPlayerClick(player) : undefined}
+                role={isClickable ? 'button' : undefined}
+                tabIndex={isClickable ? 0 : undefined}
+                aria-label={isClickable ? `Kick ${player.name}` : undefined}
+                onKeyDown={isClickable ? (e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    onPlayerClick(player);
+                } : undefined}
                 style={{
                     display: 'flex', alignItems: 'center', gap: m.gap,
                     // A seat about to go out is warmed and ringed so it reads

@@ -2,6 +2,9 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { memo } from 'react';
 import HandCardFaceV2 from './HandCardFaceV2';
+import { displaySuit } from '../../utils/suitLens';
+
+const SUIT_NAMES = { D: 'Diamonds', C: 'Clubs', H: 'Hearts', S: 'Spades' };
 
 // v2 hand card: overlapping white face with accent selection raise + deuce dot.
 // Keeps the useSortable id scheme (`rank-suit`) for drag-and-drop reordering.
@@ -31,6 +34,19 @@ const SortableHandCardV2 = ({
             style={wrapperStyle}
             {...attributes}
             {...listeners}
+            // dnd-kit's attributes make this a focusable button, but only as a
+            // drag handle: it has no name, no state, and a description telling
+            // people to press space to drag, which needs a keyboard sensor the
+            // table does not register. Selecting is what the button does.
+            aria-label={`${card.rank} of ${SUIT_NAMES[displaySuit(card.suit, pusoyMode)]}`}
+            aria-pressed={isSelected}
+            aria-describedby={undefined}
+            aria-roledescription={undefined}
+            onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                onToggle(card);
+            }}
         >
             <HandCardFaceV2
                 card={card}

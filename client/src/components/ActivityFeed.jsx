@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ActivityFeedV2 from './tableV2/ActivityFeedV2';
 import { useRoundReviews } from '../hooks/useRoundReviews';
@@ -20,7 +20,13 @@ const ActivityFeed = ({ serverUrl, user }) => {
 
     const currentPage = page.number;
 
-        const fetchActivityFeed = useCallback(async () => {
+    // Only the newest request may write: a slow answer for the previous filter
+    // would otherwise land on (or append to) the list now on screen.
+    const latestRequest = useRef(0);
+
+    const fetchActivityFeed = useCallback(async () => {
+        const request = ++latestRequest.current;
+        const isCurrent = () => request === latestRequest.current;
         if (page.append) {
             setLoadingMore(true);
         } else {
@@ -38,16 +44,19 @@ const ActivityFeed = ({ serverUrl, user }) => {
             if (!response.ok) throw new Error('Failed to fetch activity feed');
 
             const data = await response.json();
+            if (!isCurrent()) return;
             const fetched = data.games || [];
             setGames(prev => (page.append ? [...prev, ...fetched] : fetched));
             setTotalPages(data.pagination?.totalPages || 1);
             setError(null);
         } catch (err) {
             console.error('Error fetching activity feed:', err);
-            setError('Failed to load activity feed');
+            if (isCurrent()) setError('Failed to load activity feed');
         } finally {
-            setLoading(false);
-            setLoadingMore(false);
+            if (isCurrent()) {
+                setLoading(false);
+                setLoadingMore(false);
+            }
         }
     }, [serverUrl, filters, page]);
 

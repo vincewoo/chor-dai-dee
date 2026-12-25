@@ -9,6 +9,7 @@ const VoiceControlModal = ({
   isMuted,
   isDeafened,
   forcedMute = false,
+  permissionError = false,
   onToggleVoice,
   onToggleMute,
   onToggleDeafen,
@@ -88,6 +89,12 @@ const VoiceControlModal = ({
                 }
               </button>
             </div>
+
+            {permissionError && !voiceEnabled && (
+              <p role="alert" className="mb-4 text-sm text-red-300">
+                Couldn&apos;t use your microphone. Allow it in your browser settings, then try again.
+              </p>
+            )}
 
             {/* Controls (only when voice is enabled) */}
             {voiceEnabled && isVoiceConnected && (

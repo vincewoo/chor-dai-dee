@@ -40,6 +40,7 @@ const VoiceControlBubble = ({
   isMuted,
   isDeafened,
   forcedMute = false,
+  permissionError = false,
   onToggleVoice,
   onToggleMute,
   onToggleDeafen,
@@ -167,6 +168,7 @@ const VoiceControlBubble = ({
         isMuted={isMuted}
         isDeafened={isDeafened}
         forcedMute={forcedMute}
+        permissionError={permissionError}
         onToggleVoice={onToggleVoice}
         onToggleMute={onToggleMute}
         onToggleDeafen={onToggleDeafen}

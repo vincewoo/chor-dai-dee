@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { setSoundEnabled as applySoundEnabled, setSoundVolume as applySoundVolume } from '../utils/sounds';
 
 const UserPreferencesContext = createContext();
@@ -63,6 +63,15 @@ export const UserPreferencesProvider = ({ children, user }) => {
     });
 
     const [isLoading, setIsLoading] = useState(false);
+    // The account whose saved preferences are the ones in state. Until this
+    // matches the signed-in account, what is in state is this *device's*
+    // settings, and saving them would overwrite the account's own -- which is
+    // what used to happen on every sign-in, and after any failed load.
+    const [syncedAccountId, setSyncedAccountId] = useState(null);
+    // What the account is known to hold. The first pass after a load only
+    // records it: echoing a load back could undo a change made meanwhile on
+    // another device.
+    const savedPreferences = useRef({ accountId: null, body: null });
 
     // Load preferences from server when user logs in (skip for guests)
     useEffect(() => {
@@ -73,7 +82,10 @@ export const UserPreferencesProvider = ({ children, user }) => {
             // eslint-disable-next-line react-hooks/set-state-in-effect
             setIsLoading(true);
             fetch(`${API_URL}/api/preferences/${user.id}`)
-                .then(res => res.json())
+                .then(res => {
+                    if (!res.ok) throw new Error(`Preferences request failed (${res.status})`);
+                    return res.json();
+                })
                 .then(data => {
                     if (!cancelled) {
                         setFourColorMode(data.fourColorMode);
@@ -87,7 +99,8 @@ export const UserPreferencesProvider = ({ children, user }) => {
                         if (data.voiceChatEnabled !== undefined) {
                             setVoiceChatEnabled(data.voiceChatEnabled);
                         }
-                        if (data.reducedMotion !== undefined) {
+                        // null until the account has a saved choice: keep the OS default.
+                        if (typeof data.reducedMotion === 'boolean') {
                             setReducedMotion(data.reducedMotion);
                         }
                         if (data.soundEnabled !== undefined) {
@@ -96,6 +109,7 @@ export const UserPreferencesProvider = ({ children, user }) => {
                         if (data.soundVolume !== undefined) {
                             setSoundVolume(data.soundVolume);
                         }
+                        setSyncedAccountId(user.id);
                         // Also update localStorage
                         localStorage.setItem('fourColorMode', data.fourColorMode);
                         localStorage.setItem('autoPass', data.autoPass);
@@ -108,7 +122,7 @@ export const UserPreferencesProvider = ({ children, user }) => {
                         if (data.voiceChatEnabled !== undefined) {
                             localStorage.setItem('voiceChatEnabled', data.voiceChatEnabled);
                         }
-                        if (data.reducedMotion !== undefined) {
+                        if (typeof data.reducedMotion === 'boolean') {
                             localStorage.setItem('reducedMotion', data.reducedMotion);
                         }
                         if (data.soundEnabled !== undefined) {
@@ -136,21 +150,18 @@ export const UserPreferencesProvider = ({ children, user }) => {
 
     // Save preferences to server when they change (skip for guests)
     useEffect(() => {
-        if (user?.id && !user?.isGuest && !isLoading) {
-            const savePreferences = async () => {
-                try {
-                    await fetch(`${API_URL}/api/preferences/${user.id}`, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({ fourColorMode, pusoyMode, autoPass, coachEnabled, voiceChatEnabled, reducedMotion, soundEnabled, soundVolume }),
-                    });
-                } catch (err) {
-                    console.error('Error saving preferences:', err);
-                }
-            };
-            savePreferences();
+        if (user?.id && !user?.isGuest && !isLoading && syncedAccountId === user.id) {
+            const body = JSON.stringify({ fourColorMode, pusoyMode, autoPass, coachEnabled, voiceChatEnabled, reducedMotion, soundEnabled, soundVolume });
+            const saved = savedPreferences.current;
+            const changed = saved.accountId === user.id && saved.body !== body;
+            savedPreferences.current = { accountId: user.id, body };
+            if (changed) {
+                fetch(`${API_URL}/api/preferences/${user.id}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body,
+                }).catch(err => console.error('Error saving preferences:', err));
+            }
         }
 
         // Also save to localStorage
@@ -162,7 +173,7 @@ export const UserPreferencesProvider = ({ children, user }) => {
         localStorage.setItem('reducedMotion', reducedMotion);
         localStorage.setItem('soundEnabled', soundEnabled);
         localStorage.setItem('soundVolume', soundVolume);
-    }, [fourColorMode, pusoyMode, autoPass, coachEnabled, voiceChatEnabled, reducedMotion, soundEnabled, soundVolume, user?.id, isLoading]);
+    }, [fourColorMode, pusoyMode, autoPass, coachEnabled, voiceChatEnabled, reducedMotion, soundEnabled, soundVolume, user?.id, isLoading, syncedAccountId]);
 
     // Mirror sound settings into the audio engine, which keeps its own state so
     // that playSound() callers don't have to thread preferences through props.

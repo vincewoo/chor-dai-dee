@@ -36,12 +36,15 @@ const Stats = ({ user, setUser }) => {
     }, [searchParams]);
 
     useEffect(() => {
-        if (viewingUsername) {
-            fetchStats();
-        }
+        if (!viewingUsername) return undefined;
+        let current = true;
+        fetchStats(() => current);
+        return () => { current = false; };
     }, [mode, viewingUsername]);
 
-        const fetchStats = async () => {
+    // `isCurrent` goes false once the mode or player changes, so a slow answer
+    // to the previous one cannot overwrite what is now on screen.
+    const fetchStats = async (isCurrent) => {
         setLoading(true);
         setError('');
         try {
@@ -52,15 +55,16 @@ const Stats = ({ user, setUser }) => {
                 axios.get(`${API_BASE}/api/leaderboard/${viewingUsername}/rank?mode=${mode}&sortBy=rating`).catch(() => ({ data: { rank: null } })),
                 axios.get(`${API_BASE}/api/stats/${viewingUsername}/hand-strength?mode=${mode}`).catch(() => ({ data: null }))
             ]);
+            if (!isCurrent()) return;
             setStats(statsRes.data);
             setHeadToHead(h2hRes.data.headToHead || []);
             setTier3Stats(tier3Res.data);
             setPlayerRank(rankRes.data.rank);
             setHandStrength(dealRes.data);
         } catch (err) {
-            setError(err.response?.data?.error || 'Failed to load stats');
+            if (isCurrent()) setError(err.response?.data?.error || 'Failed to load stats');
         } finally {
-            setLoading(false);
+            if (isCurrent()) setLoading(false);
         }
     };
 

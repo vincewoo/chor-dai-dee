@@ -19,7 +19,10 @@ const API_BASE = import.meta.env.VITE_SERVER_URL || (import.meta.env.PROD ? '' :
 
 const Lobby = ({ user, socket, setUser }) => {
     const [roomId, setRoomId] = useState('');
-    const [error, setError] = useState('');
+    // Seeded from navigation state: a table that sends someone here (a game that
+    // ended under a spectator) says why, and its own toast unmounts with it.
+    const location = useLocation();
+    const [error, setError] = useState(location.state?.notice || '');
     const [reconnecting, setReconnecting] = useState(false);
     // Mirrors isJoining for the socket error handler, which would otherwise
     // read a stale closure value. "Room not found" is only worth showing when
@@ -45,7 +48,6 @@ const Lobby = ({ user, socket, setUser }) => {
     // round-by-round review when there is one recorded.
     const { reviews, loadReview } = useRoundReviews(API_BASE);
     const navigate = useNavigate();
-    const location = useLocation();
     const voiceContext = useVoice();
     const { pusoyMode } = useSuitColors();
 
@@ -85,6 +87,11 @@ const Lobby = ({ user, socket, setUser }) => {
             window.history.replaceState({}, document.title);
         }
     }, [location.state, socket]);
+
+    // Shown once: without this a refresh would repeat the notice.
+    useEffect(() => {
+        if (location.state?.notice) navigate('.', { replace: true, state: null });
+    }, [location.state, navigate]);
 
     // Socket listeners for room lobby updates
     useEffect(() => {
@@ -338,8 +345,16 @@ const Lobby = ({ user, socket, setUser }) => {
         // external system (the socket) — the setState inside is a legitimate
         // sync from that external source.
         if (socket.connected) {
+            // The socket can connect between this screen's first render, which
+            // seeded `connected`, and this effect, which subscribes to
+            // 'connect'. Nobody hears that event, so without catching up here
+            // the home screen stays on "Connecting…" over a working socket.
             // eslint-disable-next-line react-hooks/set-state-in-effect
-            attemptReconnect();
+            setConnected(true);
+            // Arriving from a finished game with the room still open, the seat
+            // is ours and on this very socket. The probe would read as walking
+            // away from it, and the server would give it up.
+            if (!location.state?.isRoomLobby) attemptReconnect();
         } else {
             schedulePracticeOffer();
         }
@@ -390,13 +405,16 @@ const Lobby = ({ user, socket, setUser }) => {
                     connected: !!voiceContext?.isVoiceConnected,
                     isMuted: !!voiceContext?.isMuted,
                     isDeafened: !!voiceContext?.isDeafened,
+                    permissionError: !!voiceContext?.permissionError,
                     userCount: 0,
                     onJoin: handleVoiceToggle,
                     onToggleMute: () => voiceContext?.toggleMute(),
                     onToggleDeafen: () => voiceContext?.toggleDeafen(),
                 }}
                 onShareInvite={() => {
-                    try { navigator.clipboard?.writeText(window.location.href); } catch { /* ignore */ }
+                    // Not location.href: this waiting room is drawn on /lobby.
+                    const invite = `${window.location.origin}/game/${roomLobbyData.roomId}`;
+                    navigator.clipboard?.writeText(invite).catch(() => {});
                 }}
             />
         );

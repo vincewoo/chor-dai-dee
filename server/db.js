@@ -1221,8 +1221,10 @@ const createUser = async (username, password) => {
                 });
 
                 db.run(
-                    `INSERT INTO user_preferences (user_id, bot_difficulty)
-                     VALUES (?, 'adaptive')`,
+                    // reduced_motion NULL, not its default of 0: "never chosen"
+                    // lets the client keep following the OS setting.
+                    `INSERT INTO user_preferences (user_id, bot_difficulty, reduced_motion)
+                     VALUES (?, 'adaptive', NULL)`,
                     [userId], (err) => {
                     if (err) {
                         reject(err);
@@ -2196,7 +2198,7 @@ const getUserPreferences = (userId) => {
                     four_color_mode: 0,
                     pusoy_mode: 0,
                     auto_pass: 0,
-                    reduced_motion: 0,
+                    reduced_motion: null,
                     sound_enabled: 1,
                     sound_volume: 0.6,
                     bot_difficulty: 'adaptive',
@@ -2222,7 +2224,10 @@ const updateUserPreferences = async (userId, preferences) => {
     const autoPassValue = toInt(pick(preferences.autoPass, existing.auto_pass));
     // Coach defaults to OFF, so a missing column reads as off rather than on.
     const coachEnabledValue = toInt(pick(preferences.coachEnabled, existing.coach_enabled ?? 0));
-    const reducedMotionValue = toInt(pick(preferences.reducedMotion, existing.reduced_motion));
+    // NULL means the player has never chosen, and a partial save (an avatar)
+    // must not turn that into a choice.
+    const reducedMotion = pick(preferences.reducedMotion, existing.reduced_motion) ?? null;
+    const reducedMotionValue = reducedMotion === null ? null : toInt(reducedMotion);
     // Sound defaults to ON, so fall back to 1 when the column is absent/null
     // rather than letting toInt() read the missing value as "off".
     const soundEnabledValue = toInt(pick(preferences.soundEnabled, existing.sound_enabled ?? 1));
@@ -2967,8 +2972,10 @@ const createGoogleUser = async (username, googleId, googleEmail) => {
                 });
 
                 db.run(
-                    `INSERT INTO user_preferences (user_id, bot_difficulty)
-                     VALUES (?, 'adaptive')`,
+                    // reduced_motion NULL, not its default of 0: "never chosen"
+                    // lets the client keep following the OS setting.
+                    `INSERT INTO user_preferences (user_id, bot_difficulty, reduced_motion)
+                     VALUES (?, 'adaptive', NULL)`,
                     [userId], (err) => {
                     if (err) {
                         reject(err);
