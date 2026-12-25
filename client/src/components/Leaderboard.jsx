@@ -18,7 +18,9 @@ const Leaderboard = ({ user }) => {
     const navigate = useNavigate();
 
     useEffect(() => {
-        fetchLeaderboard();
+        let current = true;
+        fetchLeaderboard(() => current);
+        return () => { current = false; };
     }, [mode, sortBy, minGames]);
 
     const handleArchetypeClick = (archetype) => {
@@ -26,18 +28,20 @@ const Leaderboard = ({ user }) => {
         setShowArchetypeDialog(true);
     };
 
-    const fetchLeaderboard = async () => {
+    // `isCurrent` goes false once the filters move on, so a slow answer to the
+    // previous tab cannot overwrite the one now on screen.
+    const fetchLeaderboard = async (isCurrent) => {
         setLoading(true);
         setError('');
         try {
             const leaderboardRes = await axios.get(
                 `${API_BASE}/api/leaderboard?mode=${mode}&sortBy=${sortBy}&limit=100&minGames=${minGames}`
             );
-            setLeaderboardData(leaderboardRes.data);
+            if (isCurrent()) setLeaderboardData(leaderboardRes.data);
         } catch (err) {
-            setError(err.response?.data?.error || 'Failed to load leaderboard');
+            if (isCurrent()) setError(err.response?.data?.error || 'Failed to load leaderboard');
         } finally {
-            setLoading(false);
+            if (isCurrent()) setLoading(false);
         }
     };
 

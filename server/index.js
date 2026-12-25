@@ -411,6 +411,21 @@ io.on('connection', (socket) => {
             }
         }
 
+        // 'reconnect' is the home screen asking "do I have a game to go back to?",
+        // not a room to move to. Aim it at the seat this player still holds, or
+        // the leave-other-rooms loop below gives that seat to a bot -- and
+        // deletes the room, if they were its only human -- before the
+        // reconnection lookup gets to see it.
+        //
+        // Only for a seat held by another connection: the same socket asking
+        // means the player navigated out of the table rather than losing it.
+        // A finished game is not something to be pulled back into either.
+        if (roomId === 'reconnect') {
+            const heldSeat = existingRooms.find(({ room, player }) =>
+                player.id !== socket.id && room.gameState !== 'finished');
+            if (heldSeat) targetRoomId = heldSeat.roomId;
+        }
+
         // Quick Play is deliberately a fresh short room. Set the mode before
         // looking up the badge so the table shows the player's Short rank from
         // its very first room_update.
@@ -2153,6 +2168,7 @@ io.on('connection', (socket) => {
 
         // Notify all players in the room
         if (result.replacedWithBot) {
+            gamelogRecorder.recordSeatChange(room, room.seatOf(result.botPlayer.id));
             io.to(roomId).emit('player_kicked', {
                 playerName: result.kickedPlayer.name,
                 replacedWithBot: true,
@@ -2168,6 +2184,12 @@ io.on('connection', (socket) => {
         // Send updated room state
         io.to(roomId).emit('room_update', room.getGameState());
         console.log(`Player ${result.kickedPlayer.name} was kicked from room ${roomId}`);
+
+        // The bot inherits the turn too. Nothing else wakes it, so without this
+        // kicking a player who has stalled the game leaves the game stalled.
+        if (result.wasCurrentTurn && room.gameState === 'playing') {
+            processBotTurns(room, roomId);
+        }
     });
 
     socket.on('leave_room', async ({ roomId }) => {
@@ -3150,7 +3172,8 @@ app.get('/api/preferences/:userId', async (req, res) => {
             autoPass: preferences.auto_pass === 1,
             // The owl coach defaults to off, so a missing column is not "on".
             coachEnabled: (preferences.coach_enabled ?? 0) === 1,
-            reducedMotion: preferences.reduced_motion === 1,
+            // null until the player has chosen, so the client keeps the OS setting.
+            reducedMotion: preferences.reduced_motion == null ? null : preferences.reduced_motion === 1,
             // Sound defaults to on, so treat a missing column as enabled.
             soundEnabled: (preferences.sound_enabled ?? 1) === 1,
             soundVolume: preferences.sound_volume ?? 0.6,
@@ -3559,7 +3582,9 @@ app.get('/api/leaderboard/:username/rank', async (req, res) => {
 // Serve static files in production
 if (process.env.NODE_ENV === 'production') {
     console.log('Serving static files from public directory');
-    const publicDir = path.join(__dirname, 'public');
+    // The Docker image copies the build to ./public. CLIENT_DIST_DIR points the
+    // same code at client/dist, which is how the browser tests in e2e/ run it.
+    const publicDir = process.env.CLIENT_DIST_DIR || path.join(__dirname, 'public');
 
     // Vite emits content-hashed filenames under /assets, so those are safe to
     // cache indefinitely. Everything else (index.html, sw.js, manifest) must stay

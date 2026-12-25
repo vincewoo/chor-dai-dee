@@ -145,3 +145,25 @@ test('a room emptied of humans still names them in describeParticipants', () => 
     const named = room.describeParticipants().filter(s => !s.isBot).map(s => s.username);
     assert.deepStrictEqual(named.sort(), ['Alice', 'Bob']);
 });
+
+test('a host leaving the waiting room hands the room to the next human', () => {
+    const room = new Room('HOSTLEFT', 'short');
+    for (const name of ['Alice', 'Bob']) room.addPlayer(humanSeat(name));
+    const alice = room.players.find(p => p.name === 'Alice');
+
+    room.removePlayer(alice.id);
+
+    // Only the host can start the game, so this is what keeps Bob from being
+    // stuck in a room nobody can start.
+    assert.strictEqual(room.hostUsername, 'Bob');
+    // Alice gave the seat up; it is not held for a reconnect.
+    assert.strictEqual(room.playersByUsername.Alice, undefined);
+});
+
+test('kicking a player on their turn reports that the bot inherits it', () => {
+    const { room } = startedRoom(['Alice', 'Bob']);
+    const bob = room.players.findIndex(p => p.name === 'Bob');
+
+    room.currentTurnIndex = bob;
+    assert.strictEqual(room.kickPlayer(room.players[bob].id, 'Alice').wasCurrentTurn, true);
+});

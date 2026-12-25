@@ -80,7 +80,11 @@ function GameTableDesktop(props) {
     const mustBeat = !!lastPlayedHand && lastPlayedHand.playerId !== myPlayerId;
 
     const freeLead = isMyTurn && !lastPlayedHand && !trickWinPending;
-    const isFirstLead = freeLead && gameState.roundNumber === 1 && log.length === 0;
+    // The log is built client-side and restarts empty after a refresh, so it
+    // cannot say on its own that this is the opening lead. Holding the 3♦ can:
+    // the opener must play it, so whoever still has it has not opened yet.
+    const isFirstLead = freeLead && gameState.roundNumber === 1 && log.length === 0
+        && myHand.some(c => c.rank === '3' && c.suit === 'D');
     const showControlToast = freeLead && log.length > 0;
 
     const currentPlayer = players.find(p => p.id === gameState.currentTurn);
@@ -166,6 +170,7 @@ function GameTableDesktop(props) {
                         isMuted={voiceState?.isMuted || false}
                         isDeafened={voiceState?.isDeafened || false}
                         forcedMute={voiceState?.forcedMute || false}
+                        permissionError={voiceState?.permissionError || false}
                         onToggleVoice={voiceState?.handleVoiceToggle}
                         onToggleMute={voiceState?.toggleMute}
                         onToggleDeafen={voiceState?.toggleDeafen}

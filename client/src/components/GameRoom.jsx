@@ -15,6 +15,7 @@ import SpectatorPanel from './SpectatorPanel';
 import VoiceChat from './VoiceChat';
 import VoiceControlBubble from './VoiceControlBubble';
 import { useVoice } from '../contexts/VoiceContext';
+import { useLogout } from '../hooks/useLogout';
 import SettingsModal from './modals/SettingsModal';
 import LeaveConfirmModal from './modals/LeaveConfirmModal';
 import KickConfirmModal from './modals/KickConfirmModal';
@@ -31,7 +32,7 @@ import { useIsDesktop } from '../hooks/useMediaQuery';
 import useGameSounds from '../hooks/useGameSounds';
 import { playSound } from '../utils/sounds';
 
-const GameRoom = ({ user, socket, roomIdOverride = null, practiceMode = false }) => {
+const GameRoom = ({ user, socket, setUser, roomIdOverride = null, practiceMode = false }) => {
     const { roomId: routeRoomId } = useParams();
     const roomId = roomIdOverride || routeRoomId;
     const navigate = useNavigate();
@@ -99,6 +100,9 @@ const GameRoom = ({ user, socket, roomIdOverride = null, practiceMode = false })
     const [showSettings, setShowSettings] = useState(false); // Settings modal
     const [showLeaveConfirm, setShowLeaveConfirm] = useState(false); // Leave confirmation modal
     const [showKickConfirm, setShowKickConfirm] = useState(false); // Kick confirmation modal
+    // A guest asking to create an account goes through the same confirmation,
+    // because signing in means giving up the seat.
+    const [leavingToSignIn, setLeavingToSignIn] = useState(false);
     const [playerToKick, setPlayerToKick] = useState(null); // Player being kicked
     const [showSpectators, setShowSpectators] = useState(false); // Spectator roster panel
     const [voiceState, setVoiceState] = useState(null); // Voice state from VoiceChat component
@@ -119,8 +123,8 @@ const GameRoom = ({ user, socket, roomIdOverride = null, practiceMode = false })
 
     // Spectator mode: read-only viewing with every hand face-up.
     const handleSpectateClosed = useCallback((reason) => {
-        setNotification(reason || 'This game has ended');
-        navigate('/lobby');
+        // The lobby shows it; a toast here would unmount with the table.
+        navigate('/lobby', { state: { notice: reason || 'This game has ended' } });
     }, [navigate]);
 
     const {
@@ -135,6 +139,7 @@ const GameRoom = ({ user, socket, roomIdOverride = null, practiceMode = false })
     // Stable voice connection state and controls. Rapid audio meter values live
     // in per-user external subscriptions and do not invalidate this component.
     const voiceContext = useVoice();
+    const signOut = useLogout(setUser);
 
     // Track voice user count for non-connected users to see who's in voice
     const [voiceUserCount, setVoiceUserCount] = useState(0);
@@ -562,7 +567,14 @@ const GameRoom = ({ user, socket, roomIdOverride = null, practiceMode = false })
                     socket.emit('pass_turn', { roomId, auto: true });
                     autoPassTriggered.current = false;
                 }, delay);
-                return () => clearTimeout(timer);
+                return () => {
+                    clearTimeout(timer);
+                    // This also runs when the effect restarts mid-delay (a
+                    // player joining changes `hasOtherHumans`). The flag has to
+                    // go with the timer, or nothing re-arms it and the turn
+                    // hangs until the player passes by hand.
+                    autoPassTriggered.current = false;
+                };
             }
         }
 
@@ -835,17 +847,26 @@ const GameRoom = ({ user, socket, roomIdOverride = null, practiceMode = false })
             socket.emit('leave_room', { roomId });
         }
         voiceContext.leaveVoiceRoom();
-        navigate('/lobby');
     };
 
     const handleLeaveClick = () => {
         // Show confirmation modal
+        setLeavingToSignIn(false);
+        setShowLeaveConfirm(true);
+    };
+
+    const handleCreateAccount = () => {
+        setLeavingToSignIn(true);
         setShowLeaveConfirm(true);
     };
 
     const confirmLeave = () => {
         setShowLeaveConfirm(false);
         leaveRoom();
+        // A guest is still "signed in", and `/` bounces anyone who is, so the
+        // guest identity has to go before the login screen will show.
+        if (leavingToSignIn) signOut();
+        else navigate('/lobby');
     };
 
     const cancelLeave = () => {
@@ -961,7 +982,7 @@ const GameRoom = ({ user, socket, roomIdOverride = null, practiceMode = false })
         sortMode, isCustomOrder, handleSortClick,
         roundResult, nextRound,
         onOpenSettings: () => setShowSettings(true),
-        onCreateAccount: () => navigate('/'),
+        onCreateAccount: handleCreateAccount,
         sensors, handleDragEnd,
         handContainerRef,
         containerWidth, voiceState,
@@ -1238,6 +1259,7 @@ const GameRoom = ({ user, socket, roomIdOverride = null, practiceMode = false })
                         connected: !!voiceContext?.isVoiceConnected,
                         isMuted: !!voiceContext?.isMuted,
                         isDeafened: !!voiceContext?.isDeafened,
+                        permissionError: !!voiceContext?.permissionError,
                         userCount: voiceUserCount,
                         onJoin: () => voiceContext?.joinVoiceRoom(roomId, user?.username),
                         onToggleMute: () => voiceContext?.toggleMute(),
@@ -1247,7 +1269,7 @@ const GameRoom = ({ user, socket, roomIdOverride = null, practiceMode = false })
                     onLeave={handleLeaveClick}
                     onOpenSettings={() => setShowSettings(true)}
                     onShareInvite={() => {
-                        try { navigator.clipboard?.writeText(window.location.href); } catch { /* ignore */ }
+                        navigator.clipboard?.writeText(window.location.href).catch(() => {});
                     }}
                 />
             )}
@@ -1294,6 +1316,9 @@ const GameRoom = ({ user, socket, roomIdOverride = null, practiceMode = false })
             <LeaveConfirmModal
                 show={showLeaveConfirm}
                 isHost={gameState?.hostUsername === user?.username}
+                isGameInProgress={gameState?.gameState === 'playing' || gameState?.gameState === 'round_over'}
+                isSpectator={isSpectator}
+                practiceMode={practiceMode}
                 onConfirm={confirmLeave}
                 onCancel={cancelLeave}
             />

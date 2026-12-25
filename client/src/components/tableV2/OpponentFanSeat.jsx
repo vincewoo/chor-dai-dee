@@ -76,6 +76,14 @@ function OpponentFanSeat({
     const plate = (
         <div
             onClick={isClickable ? () => onPlayerClick(player) : undefined}
+            role={isClickable ? 'button' : undefined}
+            tabIndex={isClickable ? 0 : undefined}
+            aria-label={isClickable ? `Kick ${player.name}` : undefined}
+            onKeyDown={isClickable ? (e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                onPlayerClick(player);
+            } : undefined}
             style={{
                 display: 'flex', alignItems: 'center', gap: 9, flexShrink: 0,
                 // Same alert treatment as the phone seat: an opponent about to

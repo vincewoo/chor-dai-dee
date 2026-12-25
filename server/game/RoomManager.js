@@ -459,7 +459,8 @@ class Room {
                     success: true,
                     kickedPlayer: kickedPlayer,
                     replacedWithBot: true,
-                    botPlayer: result.botPlayer
+                    botPlayer: result.botPlayer,
+                    wasCurrentTurn: result.wasCurrentTurn
                 };
             }
         } else {
@@ -743,7 +744,20 @@ class Room {
 
 
     removePlayer(socketId) {
+        const leaving = this.players.find(p => p.id === socketId);
         this.players = this.players.filter(p => p.id !== socketId);
+
+        if (leaving && !leaving.isBot) {
+            // Give up the reconnection claim with the seat, and hand over the
+            // room: only the host can start it, so a host who left would
+            // otherwise strand everyone still waiting.
+            delete this.playersByUsername[leaving.name];
+            if (this.hostUsername === leaving.name) {
+                const newHost = this.players.find(p => !p.isBot);
+                this.hostUsername = newHost ? newHost.name : null;
+            }
+        }
+
         // If game is playing, this is tricky. For MVP, maybe end game or replace with bot?
         // Simpler: Reset room if someone leaves during waiting.
         if (this.gameState === 'waiting') {
