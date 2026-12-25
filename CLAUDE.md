@@ -39,6 +39,22 @@ npm run bot:rl:human # convert exported human games to public-state replay rows
 npm run bot:rl:gpu   # optimize replay rows with project-local CUDA PyTorch
 ```
 
+Browser tests (Playwright, the built client against the real server):
+```bash
+npm ci --prefix e2e && (cd e2e && npx playwright install chromium)  # once
+npm run test:e2e                          # both projects, from the repo root
+cd e2e && npx playwright test --project=mobile -g "auto-pass"       # a subset
+E2E_SKIP_BUILD=1 npx playwright test      # reuse client/dist (stale after client edits)
+npm run test:ui                           # watch and step through tests
+```
+Each worker boots its own production-mode server on a free port with a scratch
+database, so runs never touch `server/database.sqlite`. `e2e/support/server-preload.js`
+is loaded ahead of `server/index.js` and is what makes a card game testable:
+it rigs deals (`server.rigDeals`), makes bots pass unless `server.setBots('real')`,
+and shortens the pauses between bot moves. The server itself carries no test-only
+code; if one of the names the preload patches moves, fix the preload. A test
+also fails on any uncaught browser error and on any exception the server logs.
+
 Game log tooling (all off unless `GAMELOG_ENABLED=1`):
 ```bash
 npm run gamelog:verify                              # replay every logged round
@@ -48,8 +64,8 @@ npm run gamelog:archive -- --out archive/ --dry-run # archival + retention
 
 Note: bot logic, the game-history store, the activity feed's SQL, and the
 account/rename helpers are covered by tests; the socket layer and REST endpoints
-are not. Tests that need `db.js` set `DATABASE_PATH` to a scratch file *before*
-requiring it.
+have no unit tests and are exercised by the browser suite. Tests that need
+`db.js` set `DATABASE_PATH` to a scratch file *before* requiring it.
 
 ### Deployment (Fly.io)
 ```bash
@@ -992,6 +1008,7 @@ them, because a four-seat zero-sum utility cannot be reconstructed without them.
 | `PORT` | `3000` | |
 | `NODE_ENV` | — | `production` switches DB path to `/data` and tightens CORS |
 | `DATABASE_PATH` | `/data/database.sqlite` prod, `server/database.sqlite` dev | Overrides both. Exists so tests can point `db.js` at a scratch file — requiring it opens and migrates whatever path it resolves. |
+| `CLIENT_DIST_DIR` | `server/public` | Where the built client is served from. The browser tests point it at `client/dist`. |
 | `IDLE_SHUTDOWN_MINUTES` | `360` (6h) | The process exits once it has been continuously idle — no rooms and no connected sockets — for this long. Any room or socket resets the clock. `0` disables it, which is what `fly.toml` sets: production scales to zero with Fly's `auto_stop_machines = 'suspend'` instead, which keeps in-memory rooms across the suspension and resumes much faster than a cold boot. A tick that arrives long overdue (a resumed suspension) restarts the idle window rather than counting the frozen time. |
 | `CLIENT_URL` | — | Allowed CORS origin in production |
 | `GOOGLE_CLIENT_ID` | — | Google OAuth |

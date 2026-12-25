@@ -6,6 +6,7 @@ node_modules
 *.log
 
 # Development files
+e2e
 .git
 .gitignore
 *.md
