@@ -16,6 +16,7 @@ import VoiceChat from './VoiceChat';
 import VoiceControlBubble from './VoiceControlBubble';
 import { useVoice } from '../contexts/VoiceContext';
 import { useLogout } from '../hooks/useLogout';
+import { useBackGuard } from '../hooks/useBackGuard';
 import SettingsModal from './modals/SettingsModal';
 import LeaveConfirmModal from './modals/LeaveConfirmModal';
 import KickConfirmModal from './modals/KickConfirmModal';
@@ -854,6 +855,12 @@ const GameRoom = ({ user, socket, setUser, roomIdOverride = null, practiceMode =
         setLeavingToSignIn(false);
         setShowLeaveConfirm(true);
     };
+
+    // Walking off a live table hands the seat to a bot for good, so Back asks the
+    // same question the Leave button does.
+    const seatedInLiveGame = !isSpectator && !gameOver
+        && (currentGameState === 'playing' || currentGameState === 'round_over');
+    useBackGuard(seatedInLiveGame, handleLeaveClick);
 
     const handleCreateAccount = () => {
         setLeavingToSignIn(true);

@@ -188,6 +188,11 @@ AppShell's Outlet context) while `roomLobbyData` is live, because the player
 holds a real seat server-side and a tab tap would abandon it with no
 `leave_room` — the explicit Leave button must stay the only way out.
 
+Inside a live game, the browser's Back button (and the phone back gesture) opens
+the leave confirmation instead of walking out, since leaving hands the seat to a
+bot for good. `hooks/useBackGuard.js` does it by stacking a second history entry
+for the same URL, because the router's own blocker needs a data router.
+
 #### Components (`components/`)
 - **Game Components:**
   - `Login.jsx` - User authentication. Owns the state, validation and network

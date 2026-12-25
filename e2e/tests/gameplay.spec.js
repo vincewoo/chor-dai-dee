@@ -82,8 +82,12 @@ test.describe('playing a round', () => {
         await me.page.mouse.up();
         await expect.poll(order).not.toEqual(before);
         await expect(me.hand).toHaveCount(13);
-        await me.page.getByRole('button', { name: /Custom/ }).click();
-        await expect.poll(order).toEqual(before);
+        // dnd-kit swallows clicks for 50ms after a drop, so the first can be lost.
+        const custom = me.page.getByRole('button', { name: /Custom/ });
+        await expect(async () => {
+            if (await custom.isVisible()) await custom.click();
+            expect(await order()).toEqual(before);
+        }).toPass({ timeout: 8_000 });
     });
 
     test('winning a round shows the scores and moves on to the next', async ({ newPlayer, server }) => {
